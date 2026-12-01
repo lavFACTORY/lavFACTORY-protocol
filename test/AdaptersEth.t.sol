@@ -41,7 +41,7 @@ contract AdaptersEthTest is Test {
             900
         );
 
-        vault = new MockLavVault(address(0x57A), address(weth), treasury);
+        vault = new MockLavVault(pnsToken, address(weth), treasury);
         lavFactory.setVault(address(vault), true);
 
         // PNS fee policy for native ETH launch: pairToken == address(0)
@@ -86,7 +86,7 @@ contract AdaptersEthTest is Test {
         vm.prank(deployer);
         adapter.bindVault(address(vault), pnsToken, team, 100);
 
-        uint256 grossEth = 10 ether;
+        uint256 grossEth = 1 ether;
         vm.deal(address(escrow), grossEth);
         escrow.setBalance(address(adapter), grossEth);
 
