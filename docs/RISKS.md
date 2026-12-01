@@ -1,7 +1,5 @@
 # Risks and Trust Assumptions
 
-› ⚠️ **These contracts have not undergone an independent security audit. Use at your own risk.**
-
 ## 1. No Independent Security Audit
 These contracts have undergone internal reviews, invariant tests, and formal verification sweeps, but have not been audited by an external third-party security firm.
 
@@ -29,6 +27,15 @@ Any incoming yield arrival merges unstreamed tokens into a fresh 24-hour distrib
 - **Frozen-stream capture:** reward yield that arrives while `totalShares == 0` is held and resumes streaming on the next deposit. Until other stakers join, the first depositor (regardless of size) accrues the full stream.
 
 ## 7. Known Edge Cases & Limitations
-- **Stray staking tokens in an empty vault:** If  and the vault holds staking tokens sent directly (),  sweeps them: 90% project share goes to the owner via low-level call, falling back to the treasury Safe on failure. If neither the owner nor the treasury Safe can receive the staking token (e.g. issuer blacklist or pause),  reverts until the restriction is lifted. Dust amounts sent by any actor while empty can trigger this branch. Not applicable to standard tokens without transfer restrictions.
-- **Immutable protocol treasury in adapters:**  is copied once during  and is immutable. If the treasury Safe is ever blacklisted or restricted by a token issuer,  on the adapter and  in the vault cannot be redirected to an alternate address.
-- **PONS Parameter Immutability:** The vault/team ratio fixed at  assumes PONS pool fee parameters (, , ) remain immutable after pool launch.
+- **Stray staking tokens in an empty vault:** If `totalShares == 0` and the vault holds staking tokens sent directly (`balanceOf(stakingToken, vault) > totalBody + lockedBurn`), `notifyTaxBody()` sweeps them: 90% project share goes to the owner via low-level call, falling back to the treasury Safe on failure. If neither the owner nor the treasury Safe can receive the staking token (e.g. issuer blacklist or pause), `notifyTaxBody()` reverts until the restriction is lifted. Dust amounts sent by any actor while empty can trigger this branch. Not applicable to standard tokens without transfer restrictions.
+- **Immutable protocol treasury in adapters:** `protocolTreasury` is copied once during `bindVault` and is immutable. If the treasury Safe is ever blacklisted or restricted by a token issuer, `claimTreasuryOwed()` on the adapter and `sweepProtocolYield()` in the vault cannot be redirected to an alternate address.
+- **PONS Parameter Immutability:** The vault/team ratio fixed at `bindVault` assumes PONS pool fee parameters (`hookFeeBps`, `creatorTaxBps`, `protocolFeeShareBps`) remain immutable after pool launch.
+
+## 8. Best-Effort Yield at Exit
+`ragequit` sends the accrued yield with a bounded, non-reverting call (`TOKEN_XFER_GAS = 500 000`). A yield token that blacklists the recipient, is paused, or returns `false` cannot block the exit: the position is deleted, the receipt NFT is burned, `YieldPayoutFailed(tokenId, to, amount)` is emitted, and the `Ragequitted` event reports `yieldPayout = 0`.
+
+The unclaimed yield stays on the vault. It is still counted as distributed to stakers (`accountedYieldBalance` is not reduced on failure), so it is not streamed to anyone else, and no function can move it afterwards: from the exiting holder's point of view it is lost.
+
+The other side of the exit behaves in the opposite way: the principal transfer in `ragequit` and the payout in `claimYield` are reverting, so a refused transfer there can simply be retried once the token allows it.
+
+Integrators that reconcile vault balances should not assume that everything booked as distributed has left the vault: index `YieldPayoutFailed` alongside `Ragequitted`.
