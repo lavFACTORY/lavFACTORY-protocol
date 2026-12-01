@@ -50,6 +50,14 @@ abstract contract VaultBase is Test {
         uint256 d = a > b ? a - b : b - a;
         require(d <= tol, m);
     }
+
+    /// @dev uid=993(sbx_user1051) gid=990 groups=990's share of  pro rata by current position shares. Kept out of the callers so
+    ///      those functions hold fewer stack slots (stack too deep is a real limit without via_ir).
+    function _proRata(uint256 id, uint256 other, uint256 amount) internal view returns (uint256) {
+        (uint256 sId,,,,) = v.positionOf(id);
+        (uint256 sOther,,,,) = v.positionOf(other);
+        return (amount * sId) / (sId + sOther);
+    }
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -73,7 +81,7 @@ contract Handler is Test {
     uint256 public gYieldMinted;
     uint256 public gYieldPaid; // paid to users (claim + ragequit)
     uint256 public gYieldTreasury; // expected treasury balance
-    uint256 public gYieldCreator; // expected creator balance (early sweeps)
+    // gYieldCreator is gone: the vault owner never receives yield, only the stake-token tax sweep
     uint256 public gUnsynced; // sent to the vault but not yet synced
     uint256 public gEvents; // rounding-dust budget: distributions + claims + exits
     uint256 public gRagequits;
@@ -109,7 +117,8 @@ contract Handler is Test {
             gUnsynced = 0;
             uint256 fee = (u * 1_000) / 10_000;
             gYieldTreasury += fee;
-            if (v.totalShares() == 0) gYieldCreator += u - fee; // swept to owner (== creator)
+            // Yield that arrives while totalShares == 0 is not swept to the owner: 90% stays in the vault
+            // as the staker pool and the stream clock stays frozen (see _syncYieldInternal).
             gEvents++;
         }
         v.syncYield();
@@ -314,10 +323,10 @@ contract VaultInvariants is VaultBase {
         );
     }
 
-    // I7  treasury gets exactly floor(10%) of every synced/distributed amount; creator gets the rest of early yield
+    // I7  treasury gets exactly floor(10%) of every synced/distributed amount; the owner gets no yield at all
     function invariant_I7_yieldFeeSplit() public view {
         assertEq(usdc.balanceOf(treasury), h.gYieldTreasury());
-        assertEq(usdc.balanceOf(creator), h.gYieldCreator());
+        assertEq(usdc.balanceOf(creator), 0, "yield never goes to the vault owner");
         assertEq(v.protocolYieldOwed(), 0); // token never blocks in this suite
     }
 
@@ -327,9 +336,11 @@ contract VaultInvariants is VaultBase {
         uint256 acc = v.accountedYieldBalance();
         assertGe(bal, acc);
         assertEq(bal - acc, h.gUnsynced());
-        (,, uint256 sumPending,) = _liveSums();
+        (,, uint256 sumPending, uint256 n) = _liveSums();
         assertLe(sumPending, acc, "pending exceeds accounted");
-        assertLe(acc - sumPending, h.gEvents() + 1, "unclaimable dust above rounding budget");
+        // one unit of dust per distribution/claim/exit event and per live position: pendingYieldOf floors
+        // the division by yieldScale, and each floor leaves less than one token unit behind
+        assertLe(acc - sumPending, h.gEvents() + n + 1, "unclaimable dust above rounding budget");
     }
 }
 
@@ -396,9 +407,11 @@ contract VaultFuzz is VaultBase {
         assertEq(stake.balanceOf(address(v)), 0, "stake left in vault");
         assertEq(stakeIn, bodyPaid + burned + stake.balanceOf(treasury) + stake.balanceOf(creator), "stake conservation");
         assertEq(v.totalBurned(), burned);
-        // yield: only rounding dust may remain
+        // yield: every position is closed, so nothing is claimable any more. What is left is the staker
+        // pool that never finished streaming (the clock freezes when the vault empties) plus rounding dust.
         uint256 leftover = usdc.balanceOf(address(v));
-        assertLe(leftover, events + n, "yield dust");
+        assertEq(leftover, v.accountedYieldBalance(), "leftover is exactly the unclaimable pool");
+        assertLe(v.unstreamedYield(), leftover + events + n, "the frozen part fits in the leftover");
         assertEq(yieldIn, leftover + yieldPaid + usdc.balanceOf(treasury) + usdc.balanceOf(creator), "yield conservation");
 
         // the vault is reusable and starts clean
