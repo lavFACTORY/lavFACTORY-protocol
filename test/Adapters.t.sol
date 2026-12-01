@@ -140,7 +140,9 @@ contract AdaptersTest is Test {
         adapter.bindVault(address(vault), address(token), team, 90);
         escrow.setBalance(address(adapter), address(usdg), 100e6);
 
-        vm.warp(block.timestamp + INTERVAL + 1);
+        // absolute timestamps: the test must not depend on how a relative shift is evaluated
+        uint256 t0 = block.timestamp;
+        vm.warp(t0 + INTERVAL + 1);
         uint256 pulled1 = adapter.pull();
         assertEq(pulled1, 50e6);
 
@@ -148,11 +150,11 @@ contract AdaptersTest is Test {
         uint256 pulledImmediate = adapter.pull();
         assertEq(pulledImmediate, 0);
 
-        // Advance by minPullInterval and replenish escrow balance
-        vm.warp(block.timestamp + INTERVAL + 1);
+        // Move past the interval for real, then replenish the escrow
+        vm.warp(t0 + 2 * (INTERVAL + 1));
         escrow.setBalance(address(adapter), address(usdg), 100e6);
         uint256 pulled2 = adapter.pull();
-        assertEq(pulled2, 50e6);
+        assertEq(pulled2, 50e6, "the interval must have passed");
     }
 
     function test_pull_owedAccrualAndNoDoubleCounting() public {
@@ -184,21 +186,22 @@ contract AdaptersTest is Test {
         vm.warp(block.timestamp + INTERVAL + 1);
         ad2.pull();
 
-        // treasury transfer failed -> accrued to treasuryOwed
-        uint256 owed = ad2.treasuryOwed();
-        assertGt(owed, 0);
+        // treasury transfer failed -> accrued to treasuryOwed, exactly one pull's treasury share
+        uint256 owedAfterFirst = ad2.treasuryOwed();
+        assertEq(owedAfterFirst, 2.5e6); // 50e6 pulled, vault/team split, 10% of the team part
         assertEq(badUsdg.balanceOf(treasury), 0);
 
-        // Next pull after interval: verify owed balance is NOT re-split or counted as local surplus
+        // The next pull after the interval accrues its own share and never re-splits the old one
         vm.warp(block.timestamp + INTERVAL + 1);
         uint256 pulled2 = ad2.pull();
         assertGt(pulled2, 0);
+        assertEq(ad2.treasuryOwed(), 2 * owedAfterFirst);
 
-        // Unblock treasury and permissionlessly claim owed
+        // Unblock treasury and permissionlessly claim everything that accrued
         badUsdg.setBlocked(treasury, false);
         ad2.claimTreasuryOwed();
         assertEq(ad2.treasuryOwed(), 0);
-        assertEq(badUsdg.balanceOf(treasury), owed);
+        assertEq(badUsdg.balanceOf(treasury), 2 * owedAfterFirst);
     }
 
     function test_teamWalletTwoStepTransfer() public {
