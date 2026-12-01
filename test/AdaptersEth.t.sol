@@ -90,6 +90,7 @@ contract AdaptersEthTest is Test {
         vm.deal(address(escrow), grossEth);
         escrow.setBalance(address(adapter), grossEth);
 
+        vm.warp(block.timestamp + 900 + 1);
         adapter.pull();
 
         uint256 expectedVault = (grossEth * 100) / 280;
