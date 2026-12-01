@@ -46,22 +46,34 @@ contract AdaptersEthTest is Test {
 
         // PNS fee policy for native ETH launch: pairToken == address(0)
         pnsFactory.setFeePolicy(pnsToken, PnsFeePolicy({
-            feeRecipient: team,
-            hookFeeBps: 200,
+            protocolFeeRecipient: address(0xdead),
             protocolFeeShareBps: 1000,
-            exempt: false
+            buybackBurnBps: 0,
+            hookFeeBps: 200,
+            maxInternalPriceImpactBps: 500
         }));
         pnsFactory.setLaunch(pnsToken, PnsLaunch({
-            curve: address(0),
             token: pnsToken,
+            curve: address(0),
+            deployer: deployer,
+            creatorFeeRecipient: address(0),
             pairToken: address(0), // Native ETH pair
-            creatorTaxBps: 100
+            graduationThreshold: 0,
+            poolFee: 3000,
+            tickSpacing: 60,
+            creatorTaxBps: 100,
+            buybackEnabled: false,
+            phase: 2,
+            sweptQuote: 0,
+            sweptTokens: 0,
+            sweptAt: 0,
+            exists: true
         }));
     }
 
     function test_bindVault_eth() public {
         vm.prank(deployer);
-        adapter.bindVault(pnsToken, address(vault), 100);
+        adapter.bindVault(address(vault), pnsToken, team, 100);
 
         assertTrue(adapter.bound());
         assertEq(adapter.vault(), address(vault));
@@ -72,7 +84,7 @@ contract AdaptersEthTest is Test {
 
     function test_pull_wraps_eth_to_weth_and_splits() public {
         vm.prank(deployer);
-        adapter.bindVault(pnsToken, address(vault), 100);
+        adapter.bindVault(address(vault), pnsToken, team, 100);
 
         uint256 grossEth = 10 ether;
         vm.deal(address(escrow), grossEth);
