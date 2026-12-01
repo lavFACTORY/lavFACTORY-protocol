@@ -209,11 +209,11 @@ contract AdaptersTest is Test {
         // Stranger cannot propose
         vm.prank(makeAddr("stranger"));
         vm.expectRevert(LavAdapterPns.NotTeam.selector);
-        adapter.proposeTeamWallet(newTeam);
+        adapter.transferTeamWallet(newTeam);
 
         // Team proposes
         vm.prank(team);
-        adapter.proposeTeamWallet(newTeam);
+        adapter.transferTeamWallet(newTeam);
         assertEq(adapter.pendingTeamWallet(), newTeam);
 
         // Non-pending cannot accept
