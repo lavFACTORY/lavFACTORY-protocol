@@ -8,7 +8,13 @@
 | `ERC6551Registry` | `0x000000006551c19487814612e58FE06813775758` | Canonical singleton | Official EIP-6551 registry |
 | `ERC6551Account` implementation | `0xC55D74fba44eb126ef5F6FbCcb93e443d4f40902` | Verified (partial match) | Non-upgradeable reference account |
 
-**Why "partial match":** With compiler settings `appendCBOR: false` and `bytecodeHash: none`, no metadata hash is appended to the contract bytecode. Explorers flag this as partial match because there is no metadata hash to match, but executable bytecodes match 1:1.
+**Why "partial match":** this build uses `appendCBOR: false` and `bytecodeHash: none`, so no metadata hash is appended to the runtime bytecode. Explorers rely on that hash to tie deployed code to a compiled artifact and report a partial match when it is missing. A partial match means that the explorer accepted the sources and the compiler settings for this address; it is not, by itself, proof that the runtime bytecode is identical to a local build.
+
+**How to check an address yourself:**
+- Compare the runtime code with your own build: `cast code <address> --rpc-url $RPC` against `forge inspect <file>:<Contract> bytecode` from this repository, built with the exact settings in the table below.
+- Differences of a few bytes are normal when the solc version, the EVM version or the optimizer runs differ, so compare like with like instead of against a hash quoted somewhere else.
+- Confirm the wiring: `protocolTreasury()`, `erc6551Registry()` and `erc6551Implementation()` are `immutable` in the factory, and no proxy or admin sits in front of the vaults.
+- `script/check-onchain.sh` runs the constant checks in one go and compares the results with the values in this file.
 
 ## Compiler Settings
 
