@@ -1,0 +1,28 @@
+All rights reserved.
+
+Copyright (c) 2026 lavFACTORY
+
+The source in this repository is published for transparency, review, auditing and verification purposes
+only. No license, express or implied, is granted to use, copy, modify, merge, publish, distribute,
+sublicense, deploy or otherwise exploit it, in whole or in part, without prior written permission from
+the authors.
+
+Individual files state their own SPDX license identifier, and that identifier governs the file:
+
+  MIT          src/ERC6551Account.sol (see below)
+  UNLICENSED   everything else: src/ILiquidAccountVault.sol, src/LavFactory.sol, src/LiquidAccountVault.sol,
+               src/adapters/LavAdapterPns.sol, src/adapters/LavAdapterPnsEth.sol, test/Adapters.t.sol,
+               test/AdaptersEth.t.sol, test/Invariants.t.sol, test/Mocks.sol
+
+src/ERC6551Account.sol is the example account implementation from the ERC-6551 reference repository
+(https://github.com/erc6551/reference, file src/examples/simple/ERC6551Account.sol), included unchanged.
+Its copyright remains with the authors of that repository, and the MIT terms apply to that file.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+The deployed contracts have not undergone an independent third-party audit. See SECURITY.md for the
+security policy and docs/RISKS.md for the design trade-offs.
