@@ -4,7 +4,7 @@
 These contracts have undergone internal reviews, invariant tests, and formal verification sweeps, but have not been audited by an external third-party security firm.
 
 ## 2. 5% Exit Penalty
-Calling `ragequit` withholds 5% of the position principal (`RAGEQUIT_BURN_BPS = 500`), rounded down in the user's favor, and burns it to `0x...dEaD`. This is an irreversible, deflationary design guarantee.
+Calling `ragequit` withholds 5% of the position's pro-rata body (`RAGEQUIT_BURN_BPS = 500`), rounded down in the user's favor, and burns it to `0x...dEaD`. The body per share never falls, so this burn is the whole cost of exiting, minus whatever the body gained since the deposit. This is an irreversible, deflationary design guarantee.
 
 ## 3. Position Account (ERC-6551) After Exit
 - Calling `ragequit` deletes the position and permanently burns the receipt NFT.
