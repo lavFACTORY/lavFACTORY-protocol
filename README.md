@@ -1,5 +1,7 @@
 # lavFACTORY
 
+[![CI](https://github.com/lavFACTORY/lavFACTORY-protocol/actions/workflows/test.yml/badge.svg)](https://github.com/lavFACTORY/lavFACTORY-protocol/actions/workflows/test.yml)
+
 Modular Yield & Liquidity Retention Middleware  
 Permissionless factory, modular adapter framework, and standard for Liquid Account Vaults (`lavNFT`) with dual-engine yield streaming and autonomous ragequit mechanics.
 
@@ -111,7 +113,7 @@ A vault receives and streams yield through two distinct mechanisms:
 ### 4. Claiming & Ragequit Exit
 - **Yield Claim (`claimYield`):** Accrued yield can be claimed at any time with 0% penalty and 0% withdrawal fees. The underlying position remains active.
 - **Ragequit (`ragequit`):** 
-  - Returns at least 95% of the position's pro-rata body, `grossBody = shares * totalBody / totalShares`. That is a share of the whole body, not the depositor's own deposit: if the body shrank, the payout can be below what was deposited.
+  - Returns at least 95% of the position's pro-rata body, `grossBody = shares * totalBody / totalShares`. The body per share never falls: deposits and taxes only add to `totalBody`, and an exit removes exactly the exiting position's pro-rata part. The 5% burn is what the exit costs; growth of the body since the deposit is what offsets it.
   - Exactly 5% (`RAGEQUIT_BURN_BPS = 500`) is burned to `0x000000000000000000000000000000000000dEaD` (or held in `lockedBurn` if transfer to dead address is restricted), exerting perpetual deflationary pressure.
   - 100% of accrued yield is paid out with zero penalty, with one exception: the yield transfer at exit is best effort (see `docs/RISKS.md`).
   - The principal is sent with a reverting transfer, so a staking token that refuses only delays the exit. The yield is sent with a bounded call (`TOKEN_XFER_GAS = 500 000`) that cannot revert the exit: if the token refuses, the position is still closed, the NFT is burned, `YieldPayoutFailed(tokenId, to, amount)` is emitted, and `Ragequitted` reports `yieldPayout = 0`.
@@ -201,6 +203,22 @@ $$\text{Total Fee} = 10\% \times \text{Vault Share} + 10\% \times \text{Team Sha
 
 ---
 
+## Deployments
+
+Robinhood Chain, chainId 4663. These are the protocol addresses; vaults are created permissionlessly
+and are not listed here, enumerate them on chain with `LavFactory.allVaults(index)` and verify any
+address with `LavFactory.isVault(addr)`.
+
+| Contract | Address | Explorer |
+|---|---|---|
+| `LavFactory` | `0x262d4d478eFe72Eb1731310a4f7A252644aA4B5F` | [view](https://explorer.mainnet.chain.robinhood.com/address/0x262d4d478eFe72Eb1731310a4f7A252644aA4B5F) |
+| Protocol Treasury (Safe, 2/3) | `0xeDbc87E40491b9edF65940acF63A5c0E81d8a4f1` | [view](https://explorer.mainnet.chain.robinhood.com/address/0xeDbc87E40491b9edF65940acF63A5c0E81d8a4f1) |
+| ERC-6551 Registry | `0x000000006551c19487814612e58FE06813775758` | [view](https://explorer.mainnet.chain.robinhood.com/address/0x000000006551c19487814612e58FE06813775758) |
+| ERC-6551 Account Implementation | `0xC55D74fba44eb126ef5F6FbCcb93e443d4f40902` | [view](https://explorer.mainnet.chain.robinhood.com/address/0xC55D74fba44eb126ef5F6FbCcb93e443d4f40902) |
+
+`deployments.json` carries the same values for tooling, and `script/check-onchain.sh` re-checks every
+one of them against the live chain.
+
 ## Security
 
 The contracts have not undergone an independent third-party audit. Internal reviews, invariant tests and on-chain verification are not a substitute for one. The scope, the trust model and the vulnerability reporting process are in [SECURITY.md](./SECURITY.md); the design trade-offs and what follows from them are in [docs/RISKS.md](./docs/RISKS.md).
@@ -209,8 +227,9 @@ The contracts have not undergone an independent third-party audit. Internal revi
 
 ## License
 
-`UNLICENSED` — All rights reserved. Source published for transparency, auditing, and verification purposes only.  
-`ERC6551Account.sol` is based on the reference implementation under MIT License.
+`UNLICENSED`, all rights reserved: the source is published for transparency, auditing and verification purposes only. The full notice, including the list of files that carry a different identifier, is in [LICENSE](./LICENSE).
+
+`src/ERC6551Account.sol` is the ERC-6551 reference implementation example, included unchanged, and keeps its `MIT` identifier.
 
 ## Build & Test
 
@@ -225,6 +244,5 @@ forge test
 
 ```bash
 export ROBINHOOD_RPC_URL=https://rpc.mainnet.chain.robinhood.com
-chmod +x script/check-onchain.sh
 ./script/check-onchain.sh
 ```
