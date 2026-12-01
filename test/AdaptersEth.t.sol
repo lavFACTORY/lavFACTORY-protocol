@@ -37,7 +37,7 @@ contract AdaptersEthTest is Test {
             address(pnsFactory),
             address(lavFactory),
             address(weth),
-            100 ether,
+            1 ether,
             900
         );
 
