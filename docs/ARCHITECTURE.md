@@ -27,7 +27,7 @@ Ecosystem Revenue / Adapters
    - **Engine 1 (Body Growth):** Direct transfers or taxes increase `totalBody` (10% treasury, 90% stakers). Credited instantly.
    - **Engine 2 (Yield Streaming):** Reward tokens streamed evenly over 24 hours (`STREAM_DURATION = 86400`).
    - Pauses stream timer automatically when `totalShares == 0` without loss of yield.
-   - **95/5 Ragequit:** Returns at least 95% of principal, up to 5% burned to `0x...dEaD`.
+   - **95/5 Ragequit:** Returns at least 95% of the position's pro-rata body, up to 5% burned to `0x...dEaD`. The body per share never falls; the 5% is what the exit costs.
 
 3. **`ERC6551Account` (`0xC55D74fba44eb126ef5F6FbCcb93e443d4f40902`):**
    - Canonical implementation adhering strictly to EIP-6551 specification.
