@@ -148,8 +148,9 @@ contract AdaptersTest is Test {
         uint256 pulledImmediate = adapter.pull();
         assertEq(pulledImmediate, 0);
 
-        // Advance by minPullInterval
+        // Advance by minPullInterval and replenish escrow balance
         vm.warp(block.timestamp + INTERVAL + 1);
+        escrow.setBalance(address(adapter), address(usdg), 100e6);
         uint256 pulled2 = adapter.pull();
         assertEq(pulled2, 50e6);
     }
