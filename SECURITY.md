@@ -16,7 +16,7 @@ The contracts **have not undergone an independent security audit**. An internal 
 |---|---|
 | **LavFactory** | Autonomous. No owner, no admin, no pause. All addresses immutable. |
 | **Protocol Treasury** | Safe (2/3 Multisig: `0xeDbc...a4f1`). Receives creation fees and protocol splits. No operational contract control. |
-| **Vault Owner** | Scoped strictly to `setDescriptor` (visual SVG card). Zero access to user principal or reward streams. |
+| **Vault Owner** | Cosmetics only: `setDescriptor`, `setBaseURI`, `setContractURI` and `freezeContractURI`, `setPalette`, `transferOwnership`. Also the recipient of 90% of staking-token tax that arrives while `totalShares == 0`. Zero access to user principal or reward streams. |
 | **ERC-6551 Implementation** | Reference implementation. Non-upgradeable, no admin keys. Authorized signer strictly determined by NFT ownership. |
 | **lavADAPTER** | Immutable fee router. Binds once to vault, token, and split share at deployment. Zero upgradeability, no pause, no admin drain. |
 | **LavDescriptor** | Read-only visual & metadata renderer. Stateless, immutable, zero access to vault funds or accounting. Queried strictly in view mode via `tokenURI`. |
@@ -30,6 +30,6 @@ The contracts **have not undergone an independent security audit**. An internal 
 
 ## Vulnerability Reporting
 Please report vulnerabilities privately:
-- **Email:** security@lavfactory.org
+- **Email:** security@lavfactory.xyz
 - **Expected initial response:** 24–48 hours
 - Please do not disclose vulnerabilities publicly until patched or mitigated.
