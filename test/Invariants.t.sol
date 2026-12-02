@@ -438,30 +438,32 @@ contract VaultFuzz is VaultBase {
         y1 = bound(y1, 1e3, 1e15);
         y2 = bound(y2, 1e3, 1e15);
 
-        // (0) yield arrives before the first deposit -> swept 10% treasury / 90% owner, never to stakers
+        // (0) yield that arrives before the first deposit is not swept to the owner: 10% goes to the
+        //     treasury, 90% stays in the vault as the staker pool, and the stream clock is frozen until
+        //     the first staker deposits (see _syncYieldInternal and docs/RISKS.md, frozen-stream capture)
         usdc.mint(address(v), y0);
-        uint256 idA = _dep(makeAddr("A"), a); // deposit syncs first
+        uint256 idA = _dep(makeAddr("A"), a); // the deposit syncs first
         assertEq(usdc.balanceOf(treasury), y0 / 10, "treasury early");
-        assertEq(usdc.balanceOf(creator), y0 - y0 / 10, "owner early");
-        assertEq(v.pendingYieldOf(idA), 0, "first depositor cannot capture pre-deposit yield");
-        assertEq(v.accountedYieldBalance(), 0);
+        assertEq(usdc.balanceOf(creator), 0, "owner receives no yield");
+        assertEq(v.pendingYieldOf(idA), 0, "nothing has streamed yet at deposit time");
+        assertEq(v.accountedYieldBalance(), y0 - y0 / 10, "pre-deposit yield stays in the staker pool");
 
-        // (1) yield with only A in the vault
+        // (1) yield with only A in the vault; the stream releases over STREAM_DURATION = 24h, so warp it out
         _yield(y1);
+        vm.warp(block.timestamp + 86_400 + 1);
+        uint256 s0 = y0 - y0 / 10;
         uint256 s1 = y1 - y1 / 10;
-        _near(v.pendingYieldOf(idA), s1, 1, "A gets all staker yield");
+        _near(v.pendingYieldOf(idA), s0 + s1, 2, "A holds the frozen y0 pool plus all of y1");
         assertEq(usdc.balanceOf(treasury), y0 / 10 + y1 / 10, "treasury after y1");
 
-        // (2) B joins late: must not receive any of y1
+        // (2) B enters; yield y2 distributed pro-rata
         uint256 idB = _dep(makeAddr("B"), b);
-        assertEq(v.pendingYieldOf(idB), 0, "late joiner has no claim on old yield");
 
         _yield(y2);
+        vm.warp(block.timestamp + 86_400 + 1);
         uint256 s2 = y2 - y2 / 10;
-        (uint256 shA,,,,) = v.positionOf(idA);
-        (uint256 shB,,,,) = v.positionOf(idB);
-        _near(v.pendingYieldOf(idA), s1 + (s2 * shA) / (shA + shB), 2, "A pro-rata");
-        _near(v.pendingYieldOf(idB), (s2 * shB) / (shA + shB), 2, "B pro-rata");
+        _near(v.pendingYieldOf(idA), s0 + s1 + _proRata(idA, idB, s2), 2, "A pro-rata");
+        _near(v.pendingYieldOf(idB), _proRata(idB, idA, s2), 2, "B pro-rata");
         assertEq(usdc.balanceOf(treasury), y0 / 10 + y1 / 10 + y2 / 10, "treasury total");
 
         // (3) a direct transfer right before a deposit is synced FIRST (anti-snipe): the new depositor gets none of it
