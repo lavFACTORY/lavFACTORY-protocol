@@ -59,15 +59,6 @@ abstract contract VaultBase is Test {
         return (amount * sId) / (sId + sOther);
     }
 
-    /// @dev uid=993(sbx_user1051) gid=990 groups=990's share of  pro rata by current position shares. Kept out of the callers so
-    ///      those functions hold fewer stack slots (stack too deep is a real limit without via_ir).
-    function _proRata(uint256 id, uint256 other, uint256 amount) internal view returns (uint256) {
-        (uint256 sId,,,,) = v.positionOf(id);
-        (uint256 sOther,,,,) = v.positionOf(other);
-        return (amount * sId) / (sId + sOther);
-    }
-}
-
 // ════════════════════════════════════════════════════════════════════════
 // Stateful handler: random sequences of user actions + ghost accounting
 // ════════════════════════════════════════════════════════════════════════
