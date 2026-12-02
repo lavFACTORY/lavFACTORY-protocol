@@ -2,9 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main, ci/fix-test-suite]
-  pull_request:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -15,8 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    name: forge build and test
+  test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,7 +30,5 @@ jobs:
       - name: Versions
         run: forge --version
 
-      - name: Run Tests (profile.ci)
-        env:
-          FOUNDRY_PROFILE: ci
-        run: forge test -vvv
+      - name: Build and Test
+        run: FOUNDRY_PROFILE=ci forge test -vvv
