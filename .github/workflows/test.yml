@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
+  issues: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -17,8 +19,6 @@ jobs:
   build-and-test:
     name: forge build and test
     runs-on: ubuntu-latest
-    env:
-      FOUNDRY_PROFILE: ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,8 +33,28 @@ jobs:
       - name: Versions
         run: forge --version
 
-      - name: Build
-        run: forge build
+      - name: Run Build
+        id: build
+        run: |
+          forge build > build.log 2>&1 || true
+          cat build.log
+
+      - name: Post log to PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const log = fs.readFileSync('build.log', 'utf8');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: 1,
+              body: '### Forge Build Log\n```\n' + log.slice(-3000) + '\n```'
+            });
+
+      - name: Check build status
+        run: |
+          grep -q "Compiler run successful" build.log || exit 1
 
       - name: Test
         run: forge test -vvv
