@@ -206,7 +206,7 @@ contract VaultFuzz is VaultBase {
     }
 
 
-testFuzz_distributeYield_equalsSyncYield(uint256 amt) public {
+    function testFuzz_distributeYield_equalsSyncYield(uint256 amt) public {
         amt = bound(amt, 1e3, 1e15);
         _dep(makeAddr("A"), 1e18);
         uint256 snap = vm.snapshotState();
