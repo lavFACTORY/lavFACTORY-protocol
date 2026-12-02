@@ -31,4 +31,4 @@ jobs:
         run: forge --version
 
       - name: Build and Test
-        run: FOUNDRY_PROFILE=ci forge test -vvv
+        run: forge test -vvv
