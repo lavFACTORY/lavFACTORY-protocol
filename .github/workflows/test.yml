@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -17,6 +17,8 @@ jobs:
   build-and-test:
     name: forge build and test
     runs-on: ubuntu-latest
+    env:
+      FOUNDRY_PROFILE: ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,17 +33,8 @@ jobs:
       - name: Versions
         run: forge --version
 
-      - name: Build with error log commit
-        run: |
-          forge build > build.log 2>&1 || true
-          cat build.log
-          git config user.name "lavFACTORY-agent"
-          git config user.email "ci@lavfactory.xyz"
-          git checkout -B ci/build-log
-          git add build.log
-          git commit -m "chore: save build.log" || true
-          git push -f origin ci/build-log || true
-          grep -q "Compiler run successful" build.log || exit 1
+      - name: Build
+        run: forge build
 
       - name: Test
         run: forge test -vvv
