@@ -31,8 +31,18 @@ jobs:
       - name: Versions
         run: forge --version
 
-      - name: Build
-        run: forge build
+      - name: Build with error capture
+        run: |
+          forge build 2>&1 | tee build_output.txt || true
+          echo "=== BUILD LOG HEAD ==="
+          head -n 40 build_output.txt
+          echo "=== BUILD LOG TAIL ==="
+          tail -n 60 build_output.txt
+          echo "## Build Output" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          tail -n 50 build_output.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          grep -q "Compiler run successful" build_output.txt || exit 1
 
       - name: Test
         run: forge test -vvv
