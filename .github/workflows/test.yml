@@ -30,16 +30,19 @@ jobs:
         with:
           version: stable
 
-      - name: Versions
-        run: forge --version
-
-      - name: Run Build
+      - name: Run Diagnostics
         id: build
         run: |
-          forge build > build.log 2>&1 || true
+          echo "=== 1. Build skipping Invariants.t.sol ===" > build.log
+          forge build --skip 'test/Invariants.t.sol' >> build.log 2>&1 || echo "FAILED 1" >> build.log
+          echo "=== 2. Build skipping VaultFuzz.t.sol ===" >> build.log
+          forge build --skip 'test/VaultFuzz.t.sol' >> build.log 2>&1 || echo "FAILED 2" >> build.log
+          echo "=== 3. Full build ===" >> build.log
+          forge build >> build.log 2>&1 || echo "FAILED 3" >> build.log
           cat build.log
 
       - name: Post log to PR
+        if: always()
         uses: actions/github-script@v7
         with:
           script: |
@@ -48,13 +51,13 @@ jobs:
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              issue_number: 1,
-              body: '### Forge Build Log\n```\n' + log.slice(-3000) + '\n```'
+              issue_number: context.issue ? context.issue.number : 1,
+              body: '### Diagnostics Build Log\n```\n' + log.slice(-3500) + '\n```'
             });
 
       - name: Check build status
         run: |
-          grep -q "Compiler run successful" build.log || exit 1
+          grep -q "FAILED 3" build.log && exit 1 || exit 0
 
       - name: Test
         run: forge test -vvv
