@@ -1,8 +1,5 @@
 name: CI
 
-# forge fmt --check is deliberately not part of this workflow yet: run it locally first, then add the step
-# as its own commit, so a formatting diff cannot turn the badge red on its own.
-
 on:
   push:
     branches: [main]
@@ -17,8 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    name: forge build and test
+  test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -34,8 +30,5 @@ jobs:
       - name: Versions
         run: forge --version
 
-      - name: Build
-        run: forge build
-
-      - name: Test
-        run: forge test -vvv
+      - name: Build and Test
+        run: FOUNDRY_PROFILE=ci forge test -vvv
