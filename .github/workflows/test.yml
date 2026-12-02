@@ -31,4 +31,5 @@ jobs:
         run: forge --version
 
       - name: Build and Test
-        run: forge test -vvv
+        run: |
+          forge test -vvv > run.log 2>&1 || (cat run.log | tail -n 60 && exit 1)
