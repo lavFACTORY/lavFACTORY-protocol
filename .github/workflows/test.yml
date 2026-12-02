@@ -1,8 +1,5 @@
 name: CI
 
-# forge fmt --check is deliberately not part of this workflow yet: run it locally first, then add the step
-# as its own commit, so a formatting diff cannot turn the badge red on its own.
-
 on:
   push:
     branches: [main]
@@ -33,6 +30,12 @@ jobs:
 
       - name: Versions
         run: forge --version
+
+      - name: Diagnose 1 - src only
+        run: forge build --skip 'test/**' --skip 'script/**'
+
+      - name: Diagnose 2 - adapters only
+        run: forge build --skip 'test/Invariants.t.sol'
 
       - name: Build
         run: forge build
