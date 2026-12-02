@@ -2,14 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/fix-test-suite]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -33,30 +32,5 @@ jobs:
       - name: Versions
         run: forge --version
 
-      - name: Run Tests
-        id: test_step
-        run: |
-          set -o pipefail
-          forge test -vvv 2>&1 | tee test.log
-        continue-on-error: true
-
-      - name: Post log to PR
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const log = fs.existsSync('test.log') ? fs.readFileSync('test.log','utf8') : 'no log';
-            const prNumber = context.payload.pull_request ? context.payload.pull_request.number : 1;
-            await github.rest.issues.createComment({
-              owner: context.repo.owner, repo: context.repo.repo,
-              issue_number: prNumber,
-              body: '### Forge Test Run Log
-```
-' + log.slice(-3000) + '
-```'
-            });
-
-      - name: Check test outcome
-        if: steps.test_step.outcome == 'failure'
-        run: exit 1
+      - name: Run Tests (default profile)
+        run: forge test -vvv
