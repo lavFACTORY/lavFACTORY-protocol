@@ -16,6 +16,38 @@
 - Confirm the wiring: `protocolTreasury()`, `erc6551Registry()` and `erc6551Implementation()` are `immutable` in the factory, and no proxy or admin sits in front of the vaults.
 - `script/check-onchain.sh` runs the constant checks in one go and compares the results with the values in this file.
 
+## Compiler Profile in CI
+
+`forge build` and `forge test` use the default profile, and that profile matches the deployment: solc
+0.8.24, EVM `shanghai`, optimizer 200 runs, `appendCBOR: false`, `bytecodeHash: none`, no `via_ir`.
+Compare on-chain bytecode against a build from this profile.
+
+CI is the one exception. The test harness (`Handler`, `VaultInvariants`, the fuzz suites and the mocks)
+does not compile under the legacy code generator: solc stops with
+
+```
+Compiler error (/solidity/libyul/backends/evm/AsmCodeGen.cpp:62): Stack too deep. Try compiling with
+--via-ir (cli) or the equivalent viaIR: true (standard JSON) while enabling the optimizer.
+When compiling inline assembly: Variable value0 is 2 slot(s) too deep inside the stack.
+```
+
+Foundry first tries dynamic test linking, that attempt fails with the same message, and the retry with
+native linking fails too, so `--no-dynamic-test-linking` does not help. To keep the suite running, the
+workflow selects the `ci` profile and `[profile.ci]` enables `via_ir`:
+
+```yaml
+- name: Build and Test
+  run: FOUNDRY_PROFILE=ci forge test -vvv
+```
+
+What this means in practice:
+
+- `src/` compiles under both pipelines; only the harness needs IR.
+- CI artifacts are built with IR and are **not** byte-comparable with the deployed contracts. For
+  verification use the default profile, or pass `--via-ir` deliberately when you want to match CI.
+- This is a tooling workaround, not a protocol setting: nothing in `src/` depends on `via_ir`. The proper
+  fix is to split the harness into smaller contracts so the legacy code generator fits the stack.
+
 ## Compiler Settings
 
 | Setting | Value |
