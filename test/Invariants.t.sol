@@ -194,19 +194,28 @@ contract Handler is Test {
     function ragequit(uint256 seed) external {
         uint256 id = _pick(seed);
         if (id == 0) return;
+        _exitOne(id);
+    }
+
+    /// @dev Shared by ragequit() and exitAll(). Kept as one helper so neither external function carries the
+    ///      whole exit bookkeeping on its stack (legacy codegen limit, no via_ir in this repo on purpose).
+    function _exitOne(uint256 id) internal {
         _sync();
         address o = v.ownerOf(id);
         (uint256 shares,,,,) = v.positionOf(id);
         uint256 gross = (shares * v.totalBody()) / v.totalShares();
         uint256 burnBefore = stake.balanceOf(DEAD);
         uint256 ownerBefore = stake.balanceOf(o);
+
         vm.prank(o);
         (uint256 bodyPayout, uint256 yieldPayout) = v.ragequit(id);
+
         uint256 burned = stake.balanceOf(DEAD) - burnBefore;
         // 95/5 with burn, exact: burn = floor(gross * 5%), payout = gross - burn
         if (burned != (gross * 500) / 10_000) mathBroken = true;
         if (bodyPayout + burned != gross) mathBroken = true;
         if (stake.balanceOf(o) - ownerBefore != bodyPayout) mathBroken = true;
+
         gBodyPaid += bodyPayout;
         gBurned += burned;
         gYieldPaid += yieldPayout;
@@ -230,20 +239,7 @@ contract Handler is Test {
         for (uint256 i; i < n; i++) {
             uint256 id = ids[i];
             if (!live(id)) continue;
-            _sync();
-            address o = v.ownerOf(id);
-            (uint256 shares,,,,) = v.positionOf(id);
-            uint256 gross = (shares * v.totalBody()) / v.totalShares();
-            uint256 burnBefore = stake.balanceOf(DEAD);
-            vm.prank(o);
-            (uint256 bodyPayout, uint256 yieldPayout) = v.ragequit(id);
-            uint256 burned = stake.balanceOf(DEAD) - burnBefore;
-            if (burned != (gross * 500) / 10_000 || bodyPayout + burned != gross) mathBroken = true;
-            gBodyPaid += bodyPayout;
-            gBurned += burned;
-            gYieldPaid += yieldPayout;
-            gEvents++;
-            gRagequits++;
+            _exitOne(id);
         }
     }
 }
