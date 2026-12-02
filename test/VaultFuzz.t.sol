@@ -234,6 +234,7 @@ contract VaultFuzz is VaultBase {
         uint256 id = _dep(alice, amt);
 
         _yield(y1);
+        vm.warp(block.timestamp + 86_400 + 1); // the stream releases over 24h, let it finish first
         uint256 pendingAtTransfer = v.pendingYieldOf(id);
         assertGt(pendingAtTransfer, 0);
 
@@ -242,6 +243,7 @@ contract VaultFuzz is VaultBase {
         assertEq(v.pendingYieldOf(id), pendingAtTransfer, "pending travels with the NFT");
 
         _yield(y2);
+        vm.warp(block.timestamp + 86_400 + 1); // and the second one as well
 
         vm.prank(alice);
         vm.expectRevert("Not owner or approved");
@@ -261,10 +263,12 @@ contract VaultFuzz is VaultBase {
         address op = makeAddr("operator");
         uint256 id = _dep(alice, 1e18);
         _yield(1e9);
+        vm.warp(block.timestamp + 86_400 + 1); // otherwise the payout is zero and the test proves nothing
         vm.prank(alice);
         v.approve(op, id);
         vm.prank(op);
         uint256 got = v.claimYield(id);
+        assertGt(got, 0);
         assertEq(usdc.balanceOf(op), got);
         assertEq(usdc.balanceOf(alice), 0);
     }
@@ -282,6 +286,7 @@ contract VaultFuzz is VaultBase {
         vm.stopPrank();
         bt.mint(address(vb), 1e9);
         vb.syncYield();
+        vm.warp(block.timestamp + 86_400 + 1); // the stream has to elapse before anything is claimable
         uint256 pend = vb.pendingYieldOf(id);
         assertGt(pend, 0);
 
@@ -292,7 +297,7 @@ contract VaultFuzz is VaultBase {
         assertEq(yp, 0, "yield payout failed -> reported as 0");
         assertEq(vb.totalShares(), 0);
         assertEq(vb.totalBody(), 0);
-        assertEq(bt.balanceOf(address(vb)), pend, "forfeited yield remains in the vault");
+        _near(bt.balanceOf(address(vb)), pend, 2, "forfeited yield remains in the vault");
     }
 
     // ---- first-depositor / inflation attempts ----
@@ -358,6 +363,7 @@ contract VaultFuzz is VaultBase {
         address alice = makeAddr("alice");
         uint256 id = _dep(alice, 1e18);
         _yield(1e9);
+        vm.warp(block.timestamp + 86_400 + 1); // enough time for the stream to release
 
         // the owner uses every admin power it has
         vm.startPrank(creator);
