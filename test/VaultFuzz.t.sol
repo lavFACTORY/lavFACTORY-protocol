@@ -7,6 +7,8 @@ import {MockERC20, TaxHookToken, BlockERC20} from "./Mocks.sol";
 import {VaultBase} from "./Invariants.t.sol";
 
 contract VaultFuzz is VaultBase {
+    address internal constant DEAD = 0x000000000000000000000000000000000000dEaD;
+
     function setUp() public { _setUpBase(); }
 
     // ---- full exit converges to zero ----
