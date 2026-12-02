@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
+  issues: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -31,5 +33,29 @@ jobs:
         run: forge --version
 
       - name: Build and Test
+        id: test_step
         run: |
-          forge test -vvv > run.log 2>&1 || (cat run.log | tail -n 60 && exit 1)
+          forge test -vvv > run.log 2>&1
+        continue-on-error: true
+
+      - name: Report Log on Failure
+        if: steps.test_step.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const log = fs.existsSync('run.log') ? fs.readFileSync('run.log', 'utf8') : 'no log found';
+            const tail = log.slice(-3000);
+            const issueNumber = context.payload.pull_request ? context.payload.pull_request.number : (context.issue ? context.issue.number : null);
+            if (issueNumber) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                body: '### Build/Test Failure Log (no IR)\n```\n' + tail + '\n```'
+              });
+            }
+
+      - name: Fail job if test step failed
+        if: steps.test_step.outcome == 'failure'
+        run: exit 1
