@@ -30,15 +30,13 @@ jobs:
         with:
           version: stable
 
-      - name: Run Diagnostics
+      - name: Run Narrow Diagnostics
         id: build
         run: |
-          echo "=== 1. Build skipping Invariants.t.sol ===" > build.log
-          forge build --skip 'test/Invariants.t.sol' >> build.log 2>&1 || echo "FAILED 1" >> build.log
-          echo "=== 2. Build skipping VaultFuzz.t.sol ===" >> build.log
-          forge build --skip 'test/VaultFuzz.t.sol' >> build.log 2>&1 || echo "FAILED 2" >> build.log
-          echo "=== 3. Full build ===" >> build.log
-          forge build >> build.log 2>&1 || echo "FAILED 3" >> build.log
+          echo "=== 1. Adapters only (skip Invariants & VaultFuzz) ===" > build.log
+          forge build --skip 'test/Invariants.t.sol' --skip 'test/VaultFuzz.t.sol' >> build.log 2>&1 || echo "FAILED ADAPTERS" >> build.log
+          echo "=== 2. With profile.ci (via_ir=true) full build ===" >> build.log
+          FOUNDRY_PROFILE=ci forge build >> build.log 2>&1 || echo "FAILED CI_PROFILE" >> build.log
           cat build.log
 
       - name: Post log to PR
@@ -52,12 +50,12 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue ? context.issue.number : 1,
-              body: '### Diagnostics Build Log\n```\n' + log.slice(-3500) + '\n```'
+              body: '### Narrow Diagnostics Build Log\n```\n' + log.slice(-3500) + '\n```'
             });
 
       - name: Check build status
         run: |
-          grep -q "FAILED 3" build.log && exit 1 || exit 0
+          grep -q "FAILED" build.log && exit 1 || exit 0
 
       - name: Test
-        run: forge test -vvv
+        run: FOUNDRY_PROFILE=ci forge test -vvv
