@@ -334,9 +334,14 @@ contract VaultInvariants is VaultBase {
         assertEq(bal - acc, h.gUnsynced());
         (,, uint256 sumPending, uint256 n) = _liveSums();
         assertLe(sumPending, acc, "pending exceeds accounted");
-        // one unit of dust per distribution/claim/exit event and per live position: pendingYieldOf floors
-        // the division by yieldScale, and each floor leaves less than one token unit behind
-        assertLe(acc - sumPending, h.gEvents() + n + 1, "unclaimable dust above rounding budget");
+        // What is not claimable right now is either still inside the stream (it releases over 24h, and the
+        // clock freezes while the vault is empty, see docs/RISKS.md) or rounding dust: one unit per event
+        // and per live position, because pendingYieldOf floors the division by yieldScale.
+        assertLe(
+            acc - sumPending,
+            v.unstreamedYield() + h.gEvents() + n + 1,
+            "unclaimable above the frozen stream plus dust"
+        );
     }
 }
 
