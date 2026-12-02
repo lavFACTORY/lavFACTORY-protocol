@@ -12,70 +12,98 @@ contract VaultFuzz is VaultBase {
     function setUp() public { _setUpBase(); }
 
     // ---- full exit converges to zero ----
-    function testFuzz_fullExit_convergesToZero(uint8 nRaw, uint256 seed) public {
-        uint256 n = bound(nRaw, 1, 10);
-        address[] memory who = new address[](n);
-        uint256[] memory id = new uint256[](n);
+
+    /// @dev One run of the full-exit scenario. Kept in a struct so the test itself holds almost no locals:
+    ///      the legacy codegen hits "stack too deep" long before the IR pipeline does.
+    struct Run {
+        address[] who;
+        uint256[] id;
+        uint256 n;
         uint256 stakeIn;
         uint256 yieldIn;
+        uint256 bodyPaid;
+        uint256 yieldPaid;
         uint256 events;
+    }
 
+    function testFuzz_fullExit_convergesToZero(uint8 nRaw, uint256 seed) public {
+        Run memory r = _openPositions(bound(uint256(nRaw), 1, 10), seed);
+        uint256 burned = _exitAllInRandomOrder(r, seed);
+        _assertVaultIsEmpty(r, burned);
+        _assertVaultIsReusable();
+    }
+
+    /// @dev Opens up to `n` positions and pushes tax plus yield after every deposit.
+    function _openPositions(uint256 n, uint256 seed) internal returns (Run memory r) {
+        r.n = n;
+        r.who = new address[](n);
+        r.id = new uint256[](n);
         for (uint256 i; i < n; i++) {
-            who[i] = makeAddr(string(abi.encodePacked("u", vm.toString(i))));
+            r.who[i] = makeAddr(string(abi.encodePacked("u", vm.toString(i))));
             uint256 amt = bound(uint256(keccak256(abi.encode(seed, "a", i))), 1e6, 1e24);
-            stake.mint(who[i], amt);
-            vm.startPrank(who[i]);
+            stake.mint(r.who[i], amt);
+            vm.startPrank(r.who[i]);
             stake.approve(address(v), amt);
             try v.deposit(amt) returns (uint256 t) {
-                id[i] = t;
-                stakeIn += amt;
+                r.id[i] = t;
+                r.stakeIn += amt;
             } catch {}
             vm.stopPrank();
 
             uint256 tx_ = bound(uint256(keccak256(abi.encode(seed, "t", i))), 0, 1e22);
             _tax(tx_);
-            stakeIn += tx_;
+            r.stakeIn += tx_;
             uint256 y = bound(uint256(keccak256(abi.encode(seed, "y", i))), 0, 1e12);
             _yield(y);
-            yieldIn += y;
-            events++;
+            r.yieldIn += y;
+            r.events++;
         }
+    }
 
-        // random exit order (Fisher-Yates)
+    /// @dev Exits every live position in a pseudo-random order (Fisher-Yates) and returns the burned amount.
+    function _exitAllInRandomOrder(Run memory r, uint256 seed) internal returns (uint256 burned) {
+        uint256 n = r.n;
         uint256[] memory order = new uint256[](n);
         for (uint256 i; i < n; i++) order[i] = i;
         for (uint256 i = n; i > 1; i--) {
             uint256 j = uint256(keccak256(abi.encode(seed, "o", i))) % i;
             (order[i - 1], order[j]) = (order[j], order[i - 1]);
         }
-
-        uint256 bodyPaid;
-        uint256 burned;
-        uint256 yieldPaid;
         for (uint256 k; k < n; k++) {
-            uint256 t = id[order[k]];
+            uint256 t = r.id[order[k]];
             if (t == 0) continue;
-            vm.prank(who[order[k]]);
+            vm.prank(r.who[order[k]]);
             (uint256 b, uint256 yp) = v.ragequit(t);
-            bodyPaid += b;
-            yieldPaid += yp;
-            events++;
+            r.bodyPaid += b;
+            r.yieldPaid += yp;
+            r.events++;
         }
         burned = stake.balanceOf(DEAD);
+    }
 
+    function _assertVaultIsEmpty(Run memory r, uint256 burned) internal view {
         assertEq(v.totalShares(), 0, "shares");
         assertEq(v.totalBody(), 0, "body");
         assertEq(stake.balanceOf(address(v)), 0, "stake left in vault");
-        assertEq(stakeIn, bodyPaid + burned + stake.balanceOf(treasury) + stake.balanceOf(creator), "stake conservation");
+        assertEq(
+            r.stakeIn,
+            r.bodyPaid + burned + stake.balanceOf(treasury) + stake.balanceOf(creator),
+            "stake conservation"
+        );
         assertEq(v.totalBurned(), burned);
         // yield: every position is closed, so nothing is claimable any more. What is left is the staker
         // pool that never finished streaming (the clock freezes when the vault empties) plus rounding dust.
         uint256 leftover = usdc.balanceOf(address(v));
         assertEq(leftover, v.accountedYieldBalance(), "leftover is exactly the unclaimable pool");
-        assertLe(v.unstreamedYield(), leftover + events + n, "the frozen part fits in the leftover");
-        assertEq(yieldIn, leftover + yieldPaid + usdc.balanceOf(treasury) + usdc.balanceOf(creator), "yield conservation");
+        assertLe(v.unstreamedYield(), leftover + r.events + r.n, "the frozen part fits in the leftover");
+        assertEq(
+            r.yieldIn,
+            leftover + r.yieldPaid + usdc.balanceOf(treasury) + usdc.balanceOf(creator),
+            "yield conservation"
+        );
+    }
 
-        // the vault is reusable and starts clean
+    function _assertVaultIsReusable() internal {
         uint256 again = 1e18;
         uint256 t2 = _dep(makeAddr("again"), again);
         (uint256 s2,,,,) = v.positionOf(t2);
@@ -84,53 +112,92 @@ contract VaultFuzz is VaultBase {
     }
 
     // ---- yield through syncYield at different life-cycle moments ----
-    function testFuzz_yield_lifecycle_split(uint256 a, uint256 b, uint256 y0, uint256 y1, uint256 y2) public {
-        a = bound(a, 1e9, 1e24);
-        b = bound(b, 1e9, 1e24);
-        y0 = bound(y0, 1e3, 1e15);
-        y1 = bound(y1, 1e3, 1e15);
-        y2 = bound(y2, 1e3, 1e15);
 
-        // (0) yield that arrives before the first deposit is not swept to the owner: 10% goes to the
-        //     treasury, 90% stays in the vault as the staker pool, and the stream clock is frozen until
-        //     the first staker deposits (see _syncYieldInternal and docs/RISKS.md, frozen-stream capture)
-        usdc.mint(address(v), y0);
-        uint256 idA = _dep(makeAddr("A"), a); // the deposit syncs first
-        assertEq(usdc.balanceOf(treasury), y0 / 10, "treasury early");
+    /// @dev Five bounded inputs derived from one seed. A single parameter keeps the ABI decoder of the
+    ///      test function shallow, which is what the legacy codegen complains about.
+    struct YieldCase {
+        uint256 a;
+        uint256 b;
+        uint256 y0;
+        uint256 y1;
+        uint256 y2;
+    }
+
+    function _case(uint256 seed) internal view returns (YieldCase memory c) {
+        c.a = bound(uint256(keccak256(abi.encode(seed, "a"))), 1e9, 1e24);
+        c.b = bound(uint256(keccak256(abi.encode(seed, "b"))), 1e9, 1e24);
+        c.y0 = bound(uint256(keccak256(abi.encode(seed, "y0"))), 1e3, 1e15);
+        c.y1 = bound(uint256(keccak256(abi.encode(seed, "y1"))), 1e3, 1e15);
+        c.y2 = bound(uint256(keccak256(abi.encode(seed, "y2"))), 1e3, 1e15);
+    }
+
+    /// @dev The lifecycle test was one long function; it is now four focused ones, so each keeps a
+    ///      shallow stack and a failure names the rule that broke.
+    function testFuzz_yield_preDepositPoolIsFrozen(uint256 seed) public {
+        YieldCase memory c = _case(seed);
+        usdc.mint(address(v), c.y0);
+        uint256 idA = _dep(makeAddr("A"), c.a); // the deposit syncs first
+        assertEq(usdc.balanceOf(treasury), c.y0 / 10, "treasury early");
         assertEq(usdc.balanceOf(creator), 0, "owner receives no yield");
         assertEq(v.pendingYieldOf(idA), 0, "nothing has streamed yet at deposit time");
-        assertEq(v.accountedYieldBalance(), y0 - y0 / 10, "pre-deposit yield stays in the staker pool");
+        assertEq(v.accountedYieldBalance(), c.y0 - c.y0 / 10, "pre-deposit yield stays in the staker pool");
+    }
 
-        // (1) yield with only A in the vault; the stream releases over STREAM_DURATION = 24h, so warp it out
-        _yield(y1);
+    function testFuzz_yield_singleStakerGetsWholeStream(uint256 seed) public {
+        YieldCase memory c = _case(seed);
+        usdc.mint(address(v), c.y0);
+        uint256 idA = _dep(makeAddr("A"), c.a);
+        _yield(c.y1);
         vm.warp(block.timestamp + 86_400 + 1);
-        uint256 s0 = y0 - y0 / 10;
-        uint256 s1 = y1 - y1 / 10;
+        uint256 s0 = c.y0 - c.y0 / 10;
+        uint256 s1 = c.y1 - c.y1 / 10;
         _near(v.pendingYieldOf(idA), s0 + s1, 2, "A holds the frozen y0 pool plus all of y1");
-        assertEq(usdc.balanceOf(treasury), y0 / 10 + y1 / 10, "treasury after y1");
+        assertEq(usdc.balanceOf(treasury), c.y0 / 10 + c.y1 / 10, "treasury after y1");
+    }
 
-        // (2) B enters; yield y2 distributed pro-rata
-        uint256 idB = _dep(makeAddr("B"), b);
-
-        _yield(y2);
+    function testFuzz_yield_lateJoinerSharesOnlyNewYield(uint256 seed) public {
+        YieldCase memory c = _case(seed);
+        usdc.mint(address(v), c.y0);
+        uint256 idA = _dep(makeAddr("A"), c.a);
+        _yield(c.y1);
         vm.warp(block.timestamp + 86_400 + 1);
-        uint256 s2 = y2 - y2 / 10;
+
+        uint256 idB = _dep(makeAddr("B"), c.b);
+        assertEq(v.pendingYieldOf(idB), 0, "late joiner has no claim on old yield");
+
+        _yield(c.y2);
+        vm.warp(block.timestamp + 86_400 + 1);
+        uint256 s0 = c.y0 - c.y0 / 10;
+        uint256 s1 = c.y1 - c.y1 / 10;
+        uint256 s2 = c.y2 - c.y2 / 10;
         _near(v.pendingYieldOf(idA), s0 + s1 + _proRata(idA, idB, s2), 2, "A pro-rata");
         _near(v.pendingYieldOf(idB), _proRata(idB, idA, s2), 2, "B pro-rata");
-        assertEq(usdc.balanceOf(treasury), y0 / 10 + y1 / 10 + y2 / 10, "treasury total");
+        assertEq(usdc.balanceOf(treasury), c.y0 / 10 + c.y1 / 10 + c.y2 / 10, "treasury total");
+    }
 
-        // (3) a direct transfer right before a deposit is synced FIRST (anti-snipe): the new depositor gets none of it
-        uint256 y3 = 1e9;
-        usdc.mint(address(v), y3);
-        uint256 idC = _dep(makeAddr("C"), a);
+    /// @dev A direct transfer right before a deposit is synced FIRST (anti-snipe), and the sum of
+    ///      claimable never exceeds what the vault holds.
+    function testFuzz_yield_sniperGetsNothing(uint256 seed) public {
+        YieldCase memory c = _case(seed);
+        uint256 idA = _dep(makeAddr("A"), c.a);
+        uint256 idB = _dep(makeAddr("B"), c.b);
+
+        usdc.mint(address(v), 1e9); // no sync on purpose
+        uint256 idC = _dep(makeAddr("C"), c.a);
         assertEq(v.pendingYieldOf(idC), 0, "sniper gets nothing from yield sent before its deposit");
 
-        // (4) the sum of claimable never exceeds what the vault actually holds
         uint256 sum = v.pendingYieldOf(idA) + v.pendingYieldOf(idB) + v.pendingYieldOf(idC);
         assertLe(sum, usdc.balanceOf(address(v)));
         assertEq(v.accountedYieldBalance(), usdc.balanceOf(address(v)));
+    }
 
-        // (5) exit of A pays its pending in full and leaves B's claim intact
+    function testFuzz_yield_exitLeavesSiblingClaimIntact(uint256 seed) public {
+        YieldCase memory c = _case(seed);
+        uint256 idA = _dep(makeAddr("A"), c.a);
+        uint256 idB = _dep(makeAddr("B"), c.b);
+        _yield(c.y1);
+        vm.warp(block.timestamp + 86_400 + 1);
+
         uint256 pb = v.pendingYieldOf(idB);
         vm.prank(makeAddr("A"));
         (, uint256 ya) = v.ragequit(idA);
@@ -138,7 +205,8 @@ contract VaultFuzz is VaultBase {
         assertEq(v.pendingYieldOf(idB), pb, "B untouched by A's exit");
     }
 
-    function testFuzz_distributeYield_equalsSyncYield(uint256 amt) public {
+
+testFuzz_distributeYield_equalsSyncYield(uint256 amt) public {
         amt = bound(amt, 1e3, 1e15);
         _dep(makeAddr("A"), 1e18);
         uint256 snap = vm.snapshotState();
