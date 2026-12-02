@@ -31,14 +31,8 @@ jobs:
       - name: Versions
         run: forge --version
 
-      - name: Diagnose Adapters.t.sol
-        continue-on-error: true
-        run: forge build --skip 'test/AdaptersEth.t.sol' --skip 'test/Invariants.t.sol'
+      - name: Build
+        run: forge build
 
-      - name: Diagnose AdaptersEth.t.sol
-        continue-on-error: true
-        run: forge build --skip 'test/Adapters.t.sol' --skip 'test/Invariants.t.sol'
-
-      - name: Diagnose Mocks.sol
-        continue-on-error: true
-        run: forge build --skip 'test/Adapters*.t.sol' --skip 'test/Invariants.t.sol'
+      - name: Test
+        run: forge test -vvv
