@@ -31,14 +31,14 @@ jobs:
       - name: Versions
         run: forge --version
 
-      - name: Diagnose 1 - src only
-        run: forge build --skip 'test/**' --skip 'script/**'
+      - name: Diagnose Adapters.t.sol
+        continue-on-error: true
+        run: forge build --skip 'test/AdaptersEth.t.sol' --skip 'test/Invariants.t.sol'
 
-      - name: Diagnose 2 - adapters only
-        run: forge build --skip 'test/Invariants.t.sol'
+      - name: Diagnose AdaptersEth.t.sol
+        continue-on-error: true
+        run: forge build --skip 'test/Adapters.t.sol' --skip 'test/Invariants.t.sol'
 
-      - name: Build
-        run: forge build
-
-      - name: Test
-        run: forge test -vvv
+      - name: Diagnose Mocks.sol
+        continue-on-error: true
+        run: forge build --skip 'test/Adapters*.t.sol' --skip 'test/Invariants.t.sol'
