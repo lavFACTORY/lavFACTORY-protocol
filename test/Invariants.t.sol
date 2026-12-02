@@ -58,6 +58,7 @@ abstract contract VaultBase is Test {
         (uint256 sOther,,,,) = v.positionOf(other);
         return (amount * sId) / (sId + sOther);
     }
+}
 
 // ════════════════════════════════════════════════════════════════════════
 // Stateful handler: random sequences of user actions + ghost accounting
