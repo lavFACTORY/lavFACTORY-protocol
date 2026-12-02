@@ -33,15 +33,12 @@ jobs:
       - name: Versions
         run: forge --version
 
-      - name: Build with profile.ci
-        id: build
+      - name: Build and Test (default profile, no via_ir)
+        id: test_run
         run: |
-          FOUNDRY_PROFILE=ci forge build 2>&1 | tee build.log
-
-      - name: Test
-        id: test
-        run: |
-          FOUNDRY_PROFILE=ci forge test -vvv 2>&1 | tee test.log
+          set -o pipefail
+          forge test -vvv 2>&1 | tee test.log
+        continue-on-error: true
 
       - name: Post log to PR
         if: always()
@@ -49,12 +46,16 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const bLog = fs.existsSync('build.log') ? fs.readFileSync('build.log', 'utf8') : '';
-            const tLog = fs.existsSync('test.log') ? fs.readFileSync('test.log', 'utf8') : '';
-            const combined = '### Build Status\n```\n' + bLog.slice(-1000) + '\n```\n### Test Results\n```\n' + tLog.slice(-2500) + '\n```';
+            const log = fs.existsSync('test.log') ? fs.readFileSync('test.log','utf8') : 'no log';
             await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: 1,
-              body: combined
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '### Forge Test Run Log (default profile)
+```
+' + log.slice(-3000) + '
+```'
             });
+
+      - name: Fail if tests failed
+        if: steps.test_run.outcome == 'failure'
+        run: exit 1
