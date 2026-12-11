@@ -39,3 +39,34 @@ The unclaimed yield stays on the vault. It is still counted as distributed to st
 The other side of the exit behaves in the opposite way: the principal transfer in `ragequit` and the payout in `claimYield` are reverting, so a refused transfer there can simply be retried once the token allows it.
 
 Integrators that reconcile vault balances should not assume that everything booked as distributed has left the vault: index `YieldPayoutFailed` alongside `Ragequitted`.
+
+## 9. Pending Staking-Token Tax
+
+A staking token that sends its tax to the vault address by a plain transfer leaves that tax on the
+vault's balance but not in `totalBody` until someone calls `notifyTaxBody()`. That call is
+permissionless, and `depositTo` and `ragequit` both book pending **yield** before they touch shares
+(via `_syncYieldInternal()`) but neither books pending **tax**.
+
+This concerns the staking token, not the vault's own flows. A vault wired the way this repository
+describes does not reach the state: project top-ups go through `receiveTaxBody(amount)`, which
+measures the amount received and calls `_processTax()` in the same transaction, and the yield
+adapters call `syncYield()`. The gap exists only for a token that moves its tax to the vault and
+leaves the notify to someone else, including a token that batches its tax or wraps the notify in a
+try/catch.
+
+If such a token is used, two things follow.
+
+- **A deposit before the notify takes a share of tax that arrived earlier.** With body `B`, deposit
+  `X` and pending tax `T`, the deposit is priced against the pre-tax body. When `notifyTaxBody()`
+  runs, 90% of `T` is spread over all shares, the new ones included. Depositing, notifying and
+  calling `ragequit` in one transaction returns more than it puts in once
+  `0.95 * 0.9 * T * X / (B + X) > 0.05 * X`, that is once `T > (B + X) / 17.1`, about 5.85% of body
+  plus deposit. Below that the 5% ragequit burn makes the round trip a loss.
+- **An exit before the notify leaves the exiter's share behind.** A staker who calls `ragequit`
+  while tax is pending is paid `shares * totalBody / totalShares` on the pre-tax body, so tax that
+  arrived while they held is shared by the stakers who remain.
+
+The deployed vaults are immutable, so nothing here can be changed in place. The state is avoided by
+not producing it: a project topping up its vault uses `receiveTaxBody`, and a token that routes its
+tax to the vault address books it in the same transaction instead of leaving it for the public
+notify.

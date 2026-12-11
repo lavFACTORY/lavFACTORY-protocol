@@ -87,6 +87,10 @@ The core vault architecture is completely decoupled from any specific liquidity 
 - A deposit that would compute zero shares reverts (`Zero shares minted`).
 - A position can also be minted for someone else with `depositTo(amount, recipient)`.
 - Permissionless entry points that pull external balances into the accounting: `syncYield()` (yield), `notifyTaxBody()` (staking-token tax already sitting on the vault) and `distributeYield(amount)` (transfer and stream in one call).
+- Booking decides who is paid on the tax path: `notifyTaxBody()` spreads the tax over the shares that
+  exist when it runs. This only arises for a staking token that sends its tax to the vault address by
+  a plain transfer and leaves the notify to someone else; a top-up through `receiveTaxBody(amount)`
+  books in the same call and never reaches it. See `docs/RISKS.md` section 9.
 - Accounting tracks balance deltas (`balAfter - balBefore`), so a token that charges a fee on transfer cannot break the deposit accounting.
 
 ### 3. Dual-Engine Tokenomics

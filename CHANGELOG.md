@@ -5,6 +5,14 @@ deployed, so the version below refers to the published source snapshot, not to a
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/RISKS.md`: new section 9 on pending staking-token tax, framed as a property of staking tokens
+  that leave tax on the vault for the public notify, with the threshold at which a deposit and exit
+  around that notify becomes profitable.
+- README: the permissionless entry-point list notes that `notifyTaxBody()` decides who shares in the
+  tax, and points at `docs/RISKS.md` section 9.
+
 ## [1.0.0] - 2026-12-02
 
 First public source release: sources, tests, CI and documentation that match the deployment on
