@@ -9,6 +9,18 @@ lavFACTORY is a non-custodial infrastructure protocol built to convert speculati
 
 Each vault position is minted as an ERC-721 `lavNFT` coupled with an ERC-6551 Token-Bound Account (TBA), backed by an immutable 95/5 ragequit floor and automated yield streaming in USDG, native assets, or tokenized equities.
 
+| Gold theme | Lavender theme |
+| --- | --- |
+| <img src="assets/card-preview.svg" alt="lavNFT receipt card, gold theme: vault lavTIK, 294,952 TIK of body, 4.02 USDG of claimable yield, 95/5 ragequit split" width="340"> | <img src="assets/card-preview-lavender.svg" alt="lavNFT receipt card, lavender theme: vault lavPINK, 46,650 PINK of body, 0.90 USDG of claimable yield, 95/5 ragequit split" width="340"> |
+
+Two live `lavNFT` cards, read from vault `0x715F67dc838BBB08Fe2FB742640De5A21535347c` (lavTIK, position
+#1) and vault `0x3fbC2604b55ECe367cba8a2a55979308267A0e8f` (lavPINK, position #1) through
+`tokenURI(uint256)` on the default renderer `0x061Fa7d89728C36b1B0f1928e1F8Eb6cd88A1F68`. Both cards are
+the same renderer on the two palettes a vault owner picks with `setPalette`, and the card is generated
+on chain from contract state at read time: no server, no image host, no off-chain file. `tokenURI`
+returns a JSON data URI whose `image` field is the card, and each card stamps its own read, so the two
+files in `assets/` are single snapshots rather than live figures.
+
 ---
 
 ## Architecture: Plug-and-Play Integration
