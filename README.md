@@ -192,25 +192,6 @@ Ecosystem adapters route liquidity pool creator fees and external revenue stream
 - **Multi-Adapter Support:** A single vault can receive yield streams from multiple adapters simultaneously (1 vault -> N adapters). Each adapter is permanently locked to its target vault once bound.
 - **Dynamic Vaults:** Vaults are created permissionlessly via `LavFactory.createVault()` and are not listed in static deployment files. Enumerate them onchain via `allVaults(index)` and verify any address with `LavFactory.isVault(addr)`.
 
-#### Protocol Fee Accounting & Split Breakdown
-The protocol treasury retains 10% of gross incoming creator fees pulled by an adapter, regardless of the split configured between the vault and the project team. Because both the vault portion and the team portion are subject to the same 10% rate, the aggregate fee received by the treasury remains 10% across all allocation ratios:
-
-$$\text{Total Fee} = 10\% \times \text{Vault Share} + 10\% \times \text{Team Share} = 10\% \times (\text{Vault Share} + \text{Team Share}) = 10\%$$
-
-- **Example 1 (40% Vault / 60% Team Allocation):**
-  - Gross creator fees pulled: 100 USDG
-  - Vault portion (40 USDG): 4 USDG to protocol treasury (10%), 36 USDG streamed to active stakers (90%)
-  - Team portion (60 USDG): 6 USDG to protocol treasury (10%), 54 USDG paid to team wallet (90%)
-  - Total protocol fee collected: 4 + 6 = 10 USDG (10% of gross fees)
-
-- **Example 2 (0.10% vault / 99.90% team allocation, the minimum vault floor):**
-  - Gross creator fees pulled: 100 USDG
-  - Vault portion (0.10 USDG): 0.01 USDG to protocol treasury (10%), 0.09 USDG streamed to active stakers (90%)
-  - Team portion (99.90 USDG): 9.99 USDG to protocol treasury (10%), 89.91 USDG paid to team wallet (90%)
-  - Total protocol fee collected: 0.01 + 9.99 = 10 USDG (10% of gross fees)
-
-- **Net Distribution Summary:** At any configured `vaultShareBps`, the protocol treasury receives 10% of gross fees, active stakers receive 90% of the vault allocation, and the project team receives 90% of the team allocation.
-
 ---
 
 ## Compiler Settings
