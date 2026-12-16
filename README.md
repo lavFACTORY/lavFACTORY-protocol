@@ -122,9 +122,9 @@ The core vault architecture is completely decoupled from any specific liquidity 
 
 ##### Yield Inflow Paths: Adapters & Direct Top-ups
 A vault receives and streams yield through two distinct mechanisms:
-- **Automated Pool Routing (Adapters):** Deployed adapter instances (e.g. `LavAdapterPns` or `LavAdapterPnsEth`) claim creator fees from upstream fee escrows and route them into the vault stream on each `pull()`. Multiple adapters can route into a single vault (`1 vault -> N adapters`), allowing one vault to aggregate creator fees across multiple pools.
+- **Automated Pool Routing (Adapters):** Deployed adapter instances (e.g. `LavAdapterPns`, `LavAdapterPnsEth`, or `LavAdapterPnsV3Eth`) claim creator fees from upstream fee escrows and route them into the vault stream on each `pull()`. Multiple adapters can route into a single vault (`1 vault -> N adapters`), allowing one vault to aggregate creator fees across multiple pools.
 - **Direct Manual Top-up (Any Vault):** Any vault created via `LavFactory` can receive arbitrary yield directly. The project team, community members, or external revenue sources (e.g. protocol fees, OTC sales, merchandise) can transfer `yieldToken` directly to the vault contract address and call `syncYield()`. The newly received yield is immediately added to the active 24-hour linear streaming schedule for all stakers.
-- **Curve Sweep (`sweepCurve()`):** Permissionless, and part of the same adapter. Once bound, it pushes creator fees out of the bonding curve into the PNS fee escrow. It returns `false` without reverting when the adapter is not bound, when the token has no curve, or when the curve call fails, and emits `CurveSweep(curve, ok)`; it reverts with `InsufficientGas` when less than `SWEEP_MIN_GAS = 400 000` gas is left for the curve call, so a sweep cannot fail silently for lack of gas.
+- **Curve Sweep (`sweepCurve()`):** Present in the v1.0.1 adapters only. The v1.30.0 adapter serves PNS v3, which has no bonding curve, so it has no `sweepCurve()` and no `SWEEP_MIN_GAS`. For v1.0.1: permissionless, and part of the same adapter. Once bound, it pushes creator fees out of the bonding curve into the PNS fee escrow. It returns `false` without reverting when the adapter is not bound, when the token has no curve, or when the curve call fails, and emits `CurveSweep(curve, ok)`; it reverts with `InsufficientGas` when less than `SWEEP_MIN_GAS = 400 000` gas is left for the curve call, so a sweep cannot fail silently for lack of gas.
 
 ### 4. Claiming & Ragequit Exit
 - **Yield Claim (`claimYield`):** Accrued yield can be claimed at any time with 0% penalty and 0% withdrawal fees. The underlying position remains active.
@@ -160,7 +160,9 @@ The core protocol (`LiquidAccountVault`, `LavFactory`, and `lavNFT`) constitutes
 
 Peripheral adapters serve solely as optional upstream fee conduits for designated launchpad contracts and have no broader functional scope.
 
-- **Scoped Third-Party Targets (`LavAdapterPns`, `LavAdapterPnsEth`)**  
+- **Scoped Third-Party Targets (`LavAdapterPns`, `LavAdapterPnsEth`, `LavAdapterPnsV3Eth`)**  
+  - `PonsV3LaunchFactory` (`0x134216dE473810945cD63d6c874e7a5c42E64ced`)
+  - `PonsV3FeeEscrow` (`0xBb7CfC31ce0f041D8C63C6A21d8C1076e29EE95C`)  
   These adapters interface with designated liquidity contracts on Robinhood Chain (Chain ID: 4663), specifically:  
   - `PonsV2LaunchFactory` (`0x7eD598BcEf8bd9Edd8C97A195C6d13f40801EC7e`)  
   - `PonsV2MemeHook` (`0xE5e702641Ea86F4ae6cC3cDaeD2B886f976Be044`)  
@@ -176,12 +178,15 @@ Peripheral adapters serve solely as optional upstream fee conduits for designate
 Ecosystem adapters route liquidity pool creator fees and external revenue streams into individual vaults. Each pool has its own deployed adapter instance:
 - **`LavAdapterPns`:** Universal adapter for ERC-20 quote pairs (including USDG and tokenized stocks). Routes creator trading fees from liquidity pair fee escrows into the corresponding vault.
 - **`LavAdapterPnsEth`:** Claims native ETH creator trading fees from fee escrows, wraps them into WETH, and routes WETH yield into the vault stream.
+- **`LavAdapterPnsV3Eth` (v1.30.0):** For PNS v3 launches paired with native ETH. Claims native ETH from the PNS v3 fee escrow, wraps it into WETH and routes it into the vault stream. Binding takes a share of the creator fee, and a volume floor of 0.10% is enforced on chain.
 
 ### Fee Split & Protocol Treasury Mechanics
-The protocol treasury receives 10% of all incoming creator fees regardless of `vaultShareBps` (with rounding dust favoring the team):
-- **Vault portion:** `vaultShareBps` is expressed in bps of trading volume (minimum `MIN_VAULT_SHARE_BPS = 10`, i.e. 0.10%) and cannot exceed the pool's total creator fee (`totalCreatorBps`). The vault receives `vaultShareBps / totalCreatorBps` of every pulled amount. Inside the vault, 10% is retained by the protocol treasury (`YIELD_PROTOCOL_FEE_BPS = 1000`) and 90% is streamed over 24 hours to active stakers.
-- **Team portion:** The remainder (`total - toVault`) is split: 90% to the project team wallet (`teamWallet`) and 10% to the protocol treasury (`PROTOCOL_SHARE_BPS = 1000`).
-- **Non-blocking failure recovery:** Failed transfers accrue independently to `vaultOwed`, `teamOwed`, and `treasuryOwed`. Any caller can settle accrued debts permissionlessly via `claimVaultOwed()`, `claimTeamOwed()`, and `claimTreasuryOwed()`.
+`vaultShareBps` is expressed in bps of the creator fee the adapter pulls (0 to 10000). The rest goes to the team wallet untouched, and the protocol treasury takes nothing from it:
+- **Vault portion:** the vault receives `total * vaultShareBps / BPS` of every pulled amount. Inside the vault, 10% is retained by the protocol treasury (`YIELD_PROTOCOL_FEE_BPS = 1000`) and 90% is streamed over 24 hours to active stakers.
+- **Team portion:** the remainder (`total - toVault`) is paid to the project team wallet (`teamWallet`) in full.
+- **On-chain floor:** `bindVault` reverts `VaultShareBelowFloor` unless the share works out to at least `MIN_VAULT_VOLUME_BPS = 10`, which is 0.10% of trading volume, computed as `vaultShareBps * totalCreatorBps / BPS`. The minimum share is token dependent: 250 bps where the creator take is 400 bps of volume, 1429 bps where it is 70.
+- **Protocol revenue:** the protocol's share comes only from income arriving at the vault, through the vault's own constants (`TAX_PROTOCOL_SHARE_BPS = 1000` on the trading tax and `YIELD_PROTOCOL_FEE_BPS = 1000` on the distributed yield). The adapter itself pays no protocol fee.
+- **Non-blocking failure recovery:** Failed transfers accrue independently to `vaultOwed` and `teamOwed`. Any caller can settle accrued debts permissionlessly via `claimVaultOwed()` and `claimTeamOwed()`.
 - **Supported tokens:** Standard ERC-20 tokens only. Rebasing and transfer-hook (ERC-777) tokens are unsupported and can cause accounting discrepancies or reentrancy. A token that charges a fee on transfer is handled by measuring the amount actually received, on deposits as well as on pulls, but it is still not recommended as a quote or staking token.
 - **Throughput & Parameters:** Adapter throughput is throttled at `maxPullPerCall` per `minPullInterval` (both immutable). Excess fees remain safely in escrow and are paid out in subsequent pulls. Authoritative link is registered as the escrow `recipient`; `Bound` events are for discovery and indexing only.
 - **Multi-Adapter Support:** A single vault can receive yield streams from multiple adapters simultaneously (1 vault -> N adapters). Each adapter is permanently locked to its target vault once bound.
